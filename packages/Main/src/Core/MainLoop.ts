@@ -49,6 +49,38 @@ interface MainLoopEvents {
     'command-queue-empty': object;
 }
 
+function updateAttachedLayers<T extends Object3D>(
+    context: Context,
+    geometryLayer: UpdatableGeometryLayer<T>,
+    element: T,
+) {
+    const sub = geometryLayer.getObjectToUpdateForAttachedLayers(element);
+
+    if (!sub) {
+        return;
+    }
+
+    for (let i = 0; i < sub.elements.length; i++) {
+        if (!(sub.elements[i].isObject3D)) {
+            throw new Error(`
+                    Invalid object for attached layer to update.
+                    Must be a THREE.Object and have a THREE.Material`);
+        }
+        // update attached layers
+        for (const attachedLayer of geometryLayer.attachedLayers) {
+            if (attachedLayer.ready) {
+                (attachedLayer as UpdatableGeometryLayer<T>).update(context,
+                    attachedLayer,
+                    sub.elements[i],
+                    sub.parent);
+            }
+        }
+    }
+}
+
+// Elements are updated generation by generation (breadth-first): the geometry
+// layer updates every element of a generation, then the attached layers are
+// updated on this generation, before moving on to the children.
 function updateElements<T extends Object3D>(
     context: Context,
     geometryLayer: UpdatableGeometryLayer<T>,
@@ -57,34 +89,33 @@ function updateElements<T extends Object3D>(
     if (!elements) {
         return;
     }
-    for (const element of elements) {
-        // update element
-        // TODO: find a way to notify attachedLayers when geometryLayer deletes
-        // some elements and then update Debug.js:addGeometryLayerDebugFeatures
-        const newElementsToUpdate = geometryLayer.update(context, geometryLayer, element);
 
-        const sub = geometryLayer.getObjectToUpdateForAttachedLayers(element);
+    let current: T[] = elements;
+    let next: T[] = [];
+    let isOwnedBuffer = false;
 
-        if (sub) {
-            for (let i = 0; i < sub.elements.length; i++) {
-                if (!(sub.elements[i].isObject3D)) {
-                    throw new Error(`
-                            Invalid object for attached layer to update.
-                            Must be a THREE.Object and have a THREE.Material`);
-                }
-                // update attached layers
-                for (const attachedLayer of geometryLayer.attachedLayers) {
-                    if (attachedLayer.ready) {
-                        (attachedLayer as UpdatableGeometryLayer<T>).update(context,
-                            attachedLayer,
-                            sub.elements[i],
-                            sub.parent);
-                    }
+    while (current.length > 0) {
+        for (const element of current) {
+            // TODO: find a way to notify attachedLayers when geometryLayer deletes
+            // some elements and then update Debug.js:addGeometryLayerDebugFeatures
+            const newElementsToUpdate = geometryLayer.update(context, geometryLayer, element);
+            if (newElementsToUpdate) {
+                for (const child of newElementsToUpdate) {
+                    next.push(child);
                 }
             }
         }
 
-        updateElements(context, geometryLayer, newElementsToUpdate);
+        for (const element of current) {
+            updateAttachedLayers(context, geometryLayer, element);
+        }
+
+        // Never clear the array given by `preUpdate`, only our own buffers.
+        const previous = current;
+        current = next;
+        next = isOwnedBuffer ? previous : [];
+        next.length = 0;
+        isOwnedBuffer = true;
     }
 }
 

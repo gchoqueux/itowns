@@ -88,6 +88,17 @@ describe('updateLayeredMaterialNodeImagery', function () {
         assert.equal(context.scheduler.commands.length, 0);
     });
 
+    it('tile being subdivided should not execute commands', () => {
+        const tile = new TileMesh(geom, material, layer, extent, 2);
+        material.visible = true;
+        nodeLayer.level = 1;
+        nodeLayer.state.state = 0;
+        tile.parent = {};
+        tile.pendingSubdivision = true;
+        layer.update(context, layer, tile);
+        assert.equal(context.scheduler.commands.length, 0);
+    });
+
     it('tile with best texture should not execute commands', () => {
         const tile = new TileMesh(geom, material, layer, extent);
         material.visible = true;

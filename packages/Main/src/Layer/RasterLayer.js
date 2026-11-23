@@ -56,7 +56,9 @@ class RasterLayer extends Layer {
 
     /**
      * Updates raster data for a node if the layer is active and data is available.
-     * Creates or recreates the raster tile when needed, then triggers loading.
+     * Creates the raster tile when needed (so children can inherit its textures),
+     * then triggers loading only if the node is displayed and not being refined
+     * into children.
      *
      * @param {object} context - Update context.
      * @param {View} context.view - Active view used to schedule loading.
@@ -68,7 +70,7 @@ class RasterLayer extends Layer {
         const raster = node.material.getTile(this.id) || this.addRasterTile(node);
 
         if (layer.visible && !layer.frozen && node.visible && node.material.visible &&
-            !raster.state.hasFinished()) {
+            !node.pendingSubdivision && !raster.state.hasFinished()) {
             return raster.load(node, context.view)
                 .then(() => (node.material.layersNeedUpdate = true));
         }

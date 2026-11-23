@@ -395,7 +395,11 @@ class TiledGeometryLayer extends GeometryLayer {
     }
 
     /**
-     * Test the subdvision of a node, compared to this layer.
+     * Test the subdvision of a node, compared to this layer. A node is not
+     * subdivided while it is being subdivided, nor when a visible elevation
+     * layer can still update it and the gap between its target elevation level
+     * and its current one (level 0 without data) exceeds
+     * `maxDeltaElevationZoom`. Missing color data never prevents subdivision.
      *
      * @param {object} context - The context of the update; see the {@link
      * MainLoop} for more informations.
@@ -404,21 +408,20 @@ class TiledGeometryLayer extends GeometryLayer {
      * @returns {boolean} - True if the node is subdivisable, otherwise false.
      */
     subdivision(context, node) {
-        const unloadedTilesCount = node.material.getAllTiles()
-            .filter(t => !t.hasData() && !t.state.inError() && t.layer.ready && t.visible && !t.layer.frozen).length;
-
-        if (unloadedTilesCount > 0 || node.pendingSubdivision) {
+        if (node.pendingSubdivision) {
             return false;
         }
 
-        const currentElevationTile = node.material.getCurrentElevationTile();
+        // if delta zoom elevation is too big avoid subdivision, even if
+        // no elevation data is available yet (the delta is then computed from level 0)
+        const isElevationGapTooBig = node.material.elevationTiles.some(tile =>
+            tile.visible &&
+            !tile.layer.frozen &&
+            !tile.state.inError() &&
+            !tile.state.hasFinished() &&
+            tile.getZoomDelta() > this.maxDeltaElevationZoom);
 
-        // if delta zoom elevation is too big avoid subdivision
-        if (currentElevationTile &&
-            !currentElevationTile.layer.frozen &&
-            !currentElevationTile.state.inError() &&
-            !currentElevationTile.state.hasFinished() &&
-            currentElevationTile.getZoomDelta() > this.maxDeltaElevationZoom) {
+        if (isElevationGapTooBig) {
             return false;
         }
 
